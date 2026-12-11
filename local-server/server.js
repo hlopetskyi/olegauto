@@ -180,10 +180,34 @@ function nextId(arr) {
 }
 
 // ============ PRODUCTS API ============
+// Пошук за номером деталі: "8200 306 032" = "8200306032". Повертає шаблони від
+// найточнішого до ширшого: повний номер (з літерою ревізії) → початок номера.
+// Для звичайного тексту повертає null. Така сама функція є в admin.html.
+function partNumberPatterns(raw) {
+  const q = String(raw || '').toLowerCase().trim();
+  if (!/^[a-z0-9][a-z0-9\s.\-]*$/.test(q)) return null;
+  const num = q.replace(/[^a-z0-9]/g, '');
+  if (num.length < 5 || num.replace(/\D/g, '').length < 4) return null;
+  const body = '(?<![a-zа-яіїєґ0-9])' + num.split('').join('[\\s.\\-]*');
+  return [new RegExp(body + '[a-z]{0,2}(?![a-z0-9])'), new RegExp(body)];
+}
+
+function searchProducts(products, search) {
+  const q = String(search).toLowerCase();
+  const fields = p => [p.name, p.oem, p.article, p.brand, p.model].map(v => String(v || '').toLowerCase());
+  for (const re of partNumberPatterns(q) || []) {
+    const found = products.filter(p => fields(p).some(f => re.test(f)));
+    if (found.length) return found;
+  }
+  return products.filter(p => fields(p).some(f => f.includes(q)));
+}
+
 app.get('/api/products', (req, res) => {
   let products = readData('products.json');
   const { brand, category, condition, inStock, search, sort, carBrand, carModel, carEngine, yearFrom, yearTo, priceMin, priceMax } = req.query;
 
+  // Пошук — до фільтрів: точність збігу визначаємо по всьому каталогу.
+  if (search) products = searchProducts(products, search);
   if (brand) products = products.filter(p => p.brand === brand);
   if (carBrand) products = products.filter(p => {
     const compat = p.compatibility && p.compatibility.length ? p.compatibility : [{brand: p.brand, model: p.model}];
@@ -204,16 +228,6 @@ app.get('/api/products', (req, res) => {
   if (yearTo) products = products.filter(p => !p.yearFrom || parseInt(p.yearFrom) <= parseInt(yearTo));
   if (priceMin) products = products.filter(p => p.price >= parseFloat(priceMin));
   if (priceMax) products = products.filter(p => p.price <= parseFloat(priceMax));
-  if (search) {
-    const q = search.toLowerCase();
-    products = products.filter(p =>
-      (p.name || '').toLowerCase().includes(q) ||
-      (p.oem || '').toLowerCase().includes(q) ||
-      (p.article || '').toLowerCase().includes(q) ||
-      (p.brand || '').toLowerCase().includes(q) ||
-      (p.model || '').toLowerCase().includes(q)
-    );
-  }
   if (sort === 'price_asc') products.sort((a, b) => a.price - b.price);
   else if (sort === 'price_desc') products.sort((a, b) => b.price - a.price);
   else if (sort === 'newest') products.sort((a, b) => b.id - a.id);

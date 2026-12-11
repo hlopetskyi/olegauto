@@ -236,7 +236,7 @@
     <div class="nav-item" onclick="showSection('products')" id="nav-products">
       <i class="fas fa-boxes"></i> Товари
     </div>
-    <div class="nav-item" onclick="showSection('addProduct')" id="nav-addProduct">
+    <div class="nav-item" onclick="openNewProduct()" id="nav-addProduct">
       <i class="fas fa-plus-circle"></i> Додати товар
     </div>
     <div class="nav-item" onclick="showSection('orders')" id="nav-orders">
@@ -899,14 +899,27 @@ async function loadProducts(restorePage) {
   } catch(e) { showToast('Помилка завантаження товарів','error'); }
 }
 
+// Пошук за номером деталі: "8200 306 032" = "8200306032". Повертає шаблони від
+// найточнішого до ширшого: повний номер (з літерою ревізії) → початок номера.
+// Для звичайного тексту повертає null. Така сама функція є в server.js.
+function partNumberPatterns(raw) {
+  const q = String(raw || '').toLowerCase().trim();
+  if (!/^[a-z0-9][a-z0-9\s.\-]*$/.test(q)) return null;
+  const num = q.replace(/[^a-z0-9]/g, '');
+  if (num.length < 5 || num.replace(/\D/g, '').length < 4) return null;
+  const body = '(?<![a-zа-яіїєґ0-9])' + num.split('').join('[\\s.\\-]*');
+  return [new RegExp(body + '[a-z]{0,2}(?![a-z0-9])'), new RegExp(body)];
+}
+
 function applyProductFilter() {
   const q = (document.getElementById('prodSearch')?.value || '').toLowerCase();
   const cat = document.getElementById('filterCategory')?.value || '';
   const cond = document.getElementById('filterCondition')?.value || '';
   const stock = document.getElementById('filterStock')?.value || '';
   const dateSort = document.getElementById('filterDateSort')?.value || '';
+  const re = (partNumberPatterns(q) || []).find(r => allProducts.some(p => r.test(p._s || '')));
   filteredProducts = allProducts.filter(p => {
-    if (q && !(p._s || '').includes(q)) return false;
+    if (q && !(re ? re.test(p._s || '') : (p._s || '').includes(q))) return false;
     if (cat && p.category !== cat) return false;
     if (cond && p.condition !== cond) return false;
     if (stock === 'in' && p.stock <= 0) return false;
@@ -1342,6 +1355,16 @@ function getOemValue() {
     .map(i => i.value.trim()).filter(Boolean).join(',');
 }
 
+// Артикул у формі не видно, тому зберігаємо його, лише поки він є серед OEM
+// номерів товару. Інакше після зміни OEM лишався б старий, чужий номер.
+function getArticleValue() {
+  const norm = s => s.toLowerCase().replace(/[^a-zа-яіїєґ0-9]/g, '');
+  const article = document.getElementById('fArticle').value.trim();
+  const oem = getOemValue();
+  const numbers = [...oem.split(','), ...oem.split(/[,;\/]/)].map(norm);
+  return article && numbers.includes(norm(article)) ? article : '';
+}
+
 function setCompatibility(compat) {
   document.getElementById('compatList').innerHTML = '';
   if (compat && compat.length) {
@@ -1358,6 +1381,9 @@ function markFormDirty() { formDirty = true; }
 function resetForm() {
   document.getElementById('editId').value='';
   document.getElementById('productForm').reset();
+  // form.reset() не очищує приховані поля — без цього артикул попереднього
+  // товару потрапляв у новий.
+  document.getElementById('fArticle').value='';
   document.getElementById('formTitle').textContent='Додати товар';
   document.getElementById('submitBtnText').textContent='Зберегти товар';
   document.getElementById('imgGrid').innerHTML = '';
@@ -1367,6 +1393,15 @@ function resetForm() {
   setCompatibility([]);
   setOemValues([]);
   formDirty = false;
+}
+
+// Пункт меню «Додати товар»: якщо у формі лишився товар, який редагували,
+// очищуємо її, щоб новий товар не перезаписав старий.
+function openNewProduct() {
+  const open = () => { resetForm(); showSection('addProduct'); };
+  if (!document.getElementById('editId').value) return showSection('addProduct');
+  if (formDirty) showConfirm('Незбережені зміни', 'Є незбережені зміни. Вийти без збереження?', open, null, 'Так, вийти');
+  else open();
 }
 
 function leaveProductForm(target) {
@@ -1474,7 +1509,7 @@ async function submitProduct(e) {
   fd.append('price', document.getElementById('fPrice').value);
   fd.append('stock', document.getElementById('fStock').value);
   fd.append('oem', getOemValue());
-  fd.append('article', document.getElementById('fArticle').value);
+  fd.append('article', getArticleValue());
   fd.append('description', document.getElementById('fDesc').value);
   fd.append('keepImages', JSON.stringify(existingImages));
   newImageFiles.filter(Boolean).forEach(f => fd.append('images', f));
