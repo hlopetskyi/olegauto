@@ -1903,7 +1903,7 @@ async function fillOrderDetails(o) {
   const stillOpen = () => document.getElementById('orderModal').dataset.orderId === String(o.id);
   if (o.cityRef && o.warehouseRef && o.warehouse && !o.warehouse.includes('№')) {
     try {
-      const list = await api('/api/np/warehouses?cityRef=' + encodeURIComponent(o.cityRef));
+      const list = await api('/api/np/warehouses?cityRef=' + encodeURIComponent(o.cityRef) + '&ref=' + encodeURIComponent(o.warehouseRef));
       const found = list.find(w => w.ref === o.warehouseRef);
       const el = document.getElementById('modalWarehouse');
       if (found && el && stillOpen()) el.textContent = found.label;

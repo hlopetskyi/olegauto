@@ -2359,34 +2359,58 @@ async function npLoadWarehouses(cityRef) {
   wrap.style.display = '';
   try {
     const data = await api('/api/np/warehouses?cityRef=' + encodeURIComponent(cityRef));
+    if (!Array.isArray(data)) throw new Error('np');
+    if (cityRef !== _npSelectedCityRef) return;
     _npWarehouses = data;
     input.value = '';
     input.readOnly = false;
-    input.placeholder = data.length ? 'Пошук відділення...' : 'Відділень не знайдено';
+    input.placeholder = data.length ? 'Номер відділення або вулиця...' : 'Відділень не знайдено';
     input.focus();
-    npFilterWarehouses('');
+    if (data.length) npFilterWarehouses('');
     setTimeout(() => input.scrollIntoView({behavior:'smooth', block:'center'}), 100);
   } catch(e) {
     input.value = '';
-    input.placeholder = 'Помилка завантаження';
+    input.readOnly = false;
+    input.placeholder = 'Введіть номер відділення або адресу';
   }
 }
 
+let _npWarehouseTimer = null;
+let _npWarehouseQuery = 0;
+
 function npFilterWarehouses(q) {
-  const dd = document.getElementById('npWarehouseDropdown');
   document.getElementById('oWarehouse').value = '';
-  const filtered = q.length < 1
-    ? _npWarehouses.slice(0, 50)
-    : _npWarehouses.filter(w => w.label.toLowerCase().includes(q.toLowerCase())).slice(0, 50);
-  if (!filtered.length) { dd.style.display = 'none'; return; }
-  dd.innerHTML = filtered.map(w =>
+  clearTimeout(_npWarehouseTimer);
+  const query = ++_npWarehouseQuery;
+  q = q.trim();
+  if (!q) { npShowWarehouses(_npWarehouses); return; }
+  const cityRef = _npSelectedCityRef;
+  _npWarehouseTimer = setTimeout(async () => {
+    let found;
+    try {
+      found = await api('/api/np/warehouses?cityRef=' + encodeURIComponent(cityRef) + '&q=' + encodeURIComponent(q));
+      if (!Array.isArray(found)) throw new Error('np');
+    } catch(e) {
+      found = _npWarehouses.filter(w => w.label.toLowerCase().includes(q.toLowerCase()));
+    }
+    // відповідь на застарілий запит або для іншого міста не показуємо
+    if (query === _npWarehouseQuery && cityRef === _npSelectedCityRef) npShowWarehouses(found);
+  }, 300);
+}
+
+function npShowWarehouses(list) {
+  const dd = document.getElementById('npWarehouseDropdown');
+  if (!dd) return;
+  dd.innerHTML = list.slice(0, 50).map(w =>
     `<div class="np-city-item" data-ref="${w.ref}" data-label="${w.label.replace(/"/g,'&quot;')}"
       onclick="npSelectWarehouse(this)">${w.label}</div>`
-  ).join('');
+  ).join('') || '<div style="padding:12px;color:var(--gray-500);font-size:13px">Нічого не знайдено. Спробуйте номер відділення або назву вулиці.</div>';
   dd.style.display = 'block';
 }
 
 function npSelectWarehouse(el) {
+  clearTimeout(_npWarehouseTimer);
+  _npWarehouseQuery++;
   document.getElementById('oWarehouseInput').value = el.dataset.label;
   document.getElementById('oWarehouse').value = el.dataset.ref;
   document.getElementById('npWarehouseDropdown').style.display = 'none';

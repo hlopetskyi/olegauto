@@ -791,12 +791,20 @@ const NP_API_KEY = process.env.NP_API_KEY || '';
 const NP_URL = 'https://api.novaposhta.ua/v2.0/json/';
 
 async function npRequest(modelName, calledMethod, methodProperties) {
-  const r = await fetch(NP_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ apiKey: NP_API_KEY, modelName, calledMethod, methodProperties })
-  });
-  return r.json();
+  // Нова Пошта обмежує частоту запитів («To many requests») — пробуємо ще раз,
+  // інакше клієнт бачив би порожній список відділень.
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(NP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: NP_API_KEY, modelName, calledMethod, methodProperties })
+    });
+    const data = await r.json();
+    if (data.success) return data;
+    const message = (data.errors || []).join(', ') || 'Nova Poshta error';
+    if (attempt >= 4 || !/many requests/i.test(message)) throw new Error(message);
+    await new Promise(done => setTimeout(done, 500 + Math.random() * 300));
+  }
 }
 
 app.get('/api/np/cities', async (req, res) => {
@@ -817,19 +825,43 @@ app.get('/api/np/cities', async (req, res) => {
   } catch(e) { res.status(502).json({ error: e.message }); }
 });
 
+const NP_CACHE_MS = 60 * 60 * 1000;
+const _npWarehouseCache = new Map();
+
+async function npWarehouses(props) {
+  const key = JSON.stringify(props);
+  const hit = _npWarehouseCache.get(key);
+  if (hit && Date.now() - hit.ts < NP_CACHE_MS) return hit.list;
+  const data = await npRequest('AddressGeneral', 'getWarehouses', props);
+  const list = (data.data || []).map(w => ({
+    ref: w.Ref,
+    // Номер потрібен у замовленні: за самою адресою відділення не знайти
+    label: (w.Number ? `${w.CategoryOfWarehouse === 'Postomat' ? 'Поштомат' : 'Відділення'} №${w.Number}: ` : '') + (w.ShortAddress || w.Description),
+    number: w.Number
+  }));
+  if (_npWarehouseCache.size >= 300) _npWarehouseCache.delete(_npWarehouseCache.keys().next().value);
+  _npWarehouseCache.set(key, { ts: Date.now(), list });
+  return list;
+}
+
+// Без q — перші 500 відділень міста. У великих містах їх тисячі (Київ — 8 тис.),
+// тому з q шукаємо на боці Нової Пошти. ref — одне конкретне відділення.
 app.get('/api/np/warehouses', async (req, res) => {
-  const cityRef = (req.query.cityRef || '').trim();
+  const cityRef = String(req.query.cityRef || '').trim();
+  const ref = String(req.query.ref || '').trim();
+  const q = String(req.query.q || '').trim().slice(0, 60);
   if (!cityRef) return res.json([]);
   try {
-    const data = await npRequest('AddressGeneral', 'getWarehouses', {
-      CityRef: cityRef, Limit: 200, Page: 1
-    });
-    res.json((data.data || []).map(w => ({
-      ref: w.Ref,
-      // Номер потрібен у замовленні: за самою адресою відділення не знайти
-      label: (w.Number ? `${w.CategoryOfWarehouse === 'Postomat' ? 'Поштомат' : 'Відділення'} №${w.Number}: ` : '') + (w.ShortAddress || w.Description),
-      number: w.Number
-    })));
+    if (ref) return res.json(await npWarehouses({ CityRef: cityRef, Ref: ref }));
+    const words = q.toLowerCase().split(/[\s,.:;№#]+/).filter(Boolean);
+    const terms = words.filter(w => !/^(відділення|відд|від|поштомат|номер|вул|вулиця|нп)$/.test(w));
+    if (!terms.length) return res.json(await npWarehouses({ CityRef: cityRef, Limit: 500, Page: 1 }));
+    // НП шукає лише один фрагмент: беремо назву вулиці, решту слів фільтруємо самі
+    const text = terms.filter(t => !/^\d/.test(t)).sort((x, y) => y.length - x.length)[0];
+    const list = await npWarehouses({ CityRef: cityRef, FindByString: text || terms[0], Limit: 500, Page: 1 });
+    const found = list.filter(w => terms.every(t => w.label.toLowerCase().includes(t)));
+    const exact = w => terms.includes(String(w.number)) ? 0 : 1;
+    res.json(found.sort((x, y) => exact(x) - exact(y)).slice(0, 100));
   } catch(e) { res.status(502).json({ error: e.message }); }
 });
 
