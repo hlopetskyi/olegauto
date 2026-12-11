@@ -74,7 +74,7 @@
   .sidebar-footer a:hover{color:#fff}
 
   /* MAIN */
-  .main{margin-left:240px;flex:1;padding:28px}
+  .main{margin-left:240px;flex:1;min-width:0;padding:28px}
   .page-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
   .page-title{font-size:22px;font-weight:700}
   .page-title span{color:var(--gray-500);font-size:15px;font-weight:400;margin-left:10px}
@@ -216,6 +216,21 @@
   .filter-bar select:focus{border-color:var(--blue)}
   @media(max-width:1200px){.stats-grid{grid-template-columns:repeat(3,1fr)}}
   @media(max-width:900px){.stats-grid{grid-template-columns:repeat(2,1fr)}.form-grid{grid-template-columns:1fr}}
+  /* Телефон: меню — смуга зверху, вміст на всю ширину */
+  @media(max-width:768px){
+    .sidebar{width:100%;min-height:0;flex-direction:row;overflow-x:auto}
+    .sidebar-logo,.sidebar-footer{display:none}
+    nav.sidebar-nav{display:flex;padding:0}
+    .nav-item{padding:14px;white-space:nowrap;border-left:none;border-bottom:3px solid transparent}
+    .nav-item.active{border-bottom-color:var(--orange)}
+    .main{margin-left:0;padding:66px 12px 20px}
+    .page-header{flex-wrap:wrap;gap:10px;margin-bottom:16px}
+    #section-dashboard>div[style*="1fr 1fr"]{grid-template-columns:minmax(0,1fr)!important}
+    #section-dashboard .card{overflow-x:auto}
+    #orderModal{padding:10px!important}
+    #modalOrderBody{padding:16px!important}
+    .order-modal-head{flex-wrap:wrap;gap:12px;padding:16px!important}
+  }
 </style>
 </head>
 <body>
@@ -619,6 +634,7 @@
               <th>Дата</th>
               <th>Клієнт</th>
               <th>Телефон</th>
+              <th>Доставка</th>
               <th>Товари</th>
               <th>Сума</th>
               <th>Статус</th>
@@ -634,7 +650,7 @@
   <!-- ORDER DETAIL MODAL -->
   <div id="orderModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;overflow-y:auto;padding:24px" onclick="if(event.target===this)closeOrderModal()">
     <div style="background:#fff;border-radius:16px;max-width:680px;margin:auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.2)">
-      <div style="background:var(--blue);color:#fff;padding:20px 24px;display:flex;align-items:center;justify-content:space-between">
+      <div class="order-modal-head" style="background:var(--blue);color:#fff;padding:20px 24px;display:flex;align-items:center;justify-content:space-between">
         <div>
           <div style="font-size:18px;font-weight:700" id="modalOrderTitle">Замовлення #—</div>
           <div style="font-size:13px;opacity:.75;margin-top:2px" id="modalOrderDate"></div>
@@ -855,7 +871,7 @@ async function loadDashboard() {
       oEl.innerHTML=`<table><thead><tr><th>№</th><th>Клієнт</th><th>Сума</th><th>Статус</th></tr></thead><tbody>
         ${recent.map(o=>`<tr style="cursor:pointer" onclick="openOrderModal(${o.id})">
           <td><strong>#${o.id}</strong></td>
-          <td>${o.customerName||'—'}</td>
+          <td>${esc(o.customerName||'—')}</td>
           <td>${(o.total||0).toLocaleString('de-DE')} €</td>
           <td><span class="badge ${getStatusCls(o.status)}">${getStatusLabel(o.status)}</span></td>
         </tr>`).join('')}
@@ -1809,10 +1825,16 @@ function resetOrderFilters() {
   filterOrders();
 }
 
+function orderDeliveryShort(o) {
+  if (o.delivery === 'pickup') return 'Самовивіз';
+  if (o.delivery === 'quick_call') return 'Передзвонити';
+  return `${esc(o.city||'—')}<br>${o.warehouse ? `<strong>${esc(o.warehouse)}</strong>` : '<span style="color:var(--red)">відділення не вказано</span>'}`;
+}
+
 function renderOrders() {
   const tbody = document.getElementById('ordersTableBody');
   if(!filteredOrders.length) {
-    tbody.innerHTML=`<tr><td colspan="8" style="text-align:center;padding:50px;color:var(--gray-400)">
+    tbody.innerHTML=`<tr><td colspan="9" style="text-align:center;padding:50px;color:var(--gray-400)">
       <i class="fas fa-clipboard-list" style="font-size:36px;display:block;margin-bottom:12px;opacity:.25"></i>
       ${allOrders.length?'Нічого не знайдено':'Замовлень поки немає'}
     </td></tr>`;
@@ -1826,9 +1848,10 @@ function renderOrders() {
     return `<tr style="cursor:pointer${isNew?';background:#fff8f0':''}" onclick="openOrderModal(${o.id})">
       <td><strong style="color:var(--blue)">#${o.id}</strong>${isNew?'<span style="display:inline-block;width:7px;height:7px;background:var(--red);border-radius:50%;margin-left:6px;vertical-align:middle"></span>':''}</td>
       <td style="font-size:12px;color:var(--gray-500)">${date}</td>
-      <td><strong>${o.customerName||'—'}</strong></td>
-      <td style="font-size:13px">${o.customerPhone||'—'}</td>
-      <td style="font-size:12px;color:var(--gray-500);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${items||'—'}</td>
+      <td><strong>${esc(o.customerName||'—')}</strong></td>
+      <td style="font-size:13px;white-space:nowrap">${esc(o.customerPhone||'—')}</td>
+      <td style="font-size:12px;min-width:170px;max-width:240px;overflow-wrap:anywhere">${orderDeliveryShort(o)}</td>
+      <td style="font-size:12px;color:var(--gray-500);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(items)}">${esc(items||'—')}</td>
       <td style="font-weight:700;color:var(--orange)">${(o.total||0).toLocaleString('de-DE')} €</td>
       <td><span class="badge ${statusOpt.cls}">${statusOpt.label}</span></td>
       <td onclick="event.stopPropagation()">
@@ -1850,11 +1873,56 @@ async function updateOrderStatus(id, status) {
   if(badge) { const s=STATUS_OPTS.find(x=>x.val===status)||STATUS_OPTS[0]; badge.className='badge '+s.cls; badge.textContent=s.label; }
 }
 
+const DELIVERY_LABELS = {nova_poshta:'Нова Пошта',pickup:'Самовивіз',quick_call:'Передзвонити'};
+
+// Блок «Куди відправити» у вікні замовлення та на друку
+function orderDeliveryHtml(o) {
+  const row = (label, value) => `<div style="margin-top:6px;font-size:14px;overflow-wrap:anywhere"><span style="color:var(--gray-500)">${label}:</span> <strong>${value}</strong></div>`;
+  const missing = text => `<span style="color:var(--red)">${text}</span>`;
+  let rows = '';
+  if (o.delivery === 'pickup') rows = row('Адреса', 'Комарно, вул. Річкова 1, Львівська обл.');
+  else if (o.delivery !== 'quick_call') {
+    rows = row('Місто', o.city ? esc(o.city) : missing('не вказано, уточніть у клієнта'))
+         + row('Адреса НП', `<span id="modalWarehouse">${o.warehouse ? esc(o.warehouse) : missing('не вказано, уточніть у клієнта')}</span>`);
+  }
+  return `<div style="background:var(--gray-50);border-radius:10px;padding:16px;margin-bottom:20px">
+      <div style="font-size:11px;text-transform:uppercase;color:var(--gray-400);font-weight:600;margin-bottom:8px;letter-spacing:.5px">Куди відправити</div>
+      <div style="font-size:14px"><i class="fas fa-truck"></i> ${esc(DELIVERY_LABELS[o.delivery]||o.delivery||'—')}</div>
+      ${rows}
+    </div>`;
+}
+
+function orderItemNumber(i) {
+  const num = i.oem || i.article;
+  return num ? `<i class="fas fa-barcode"></i> ${esc(num)}` : '';
+}
+
+// У старих замовленнях немає номера відділення та OEM — довантажуємо їх,
+// коли вікно вже відкрите.
+async function fillOrderDetails(o) {
+  const stillOpen = () => document.getElementById('orderModal').dataset.orderId === String(o.id);
+  if (o.cityRef && o.warehouseRef && o.warehouse && !o.warehouse.includes('№')) {
+    try {
+      const list = await api('/api/np/warehouses?cityRef=' + encodeURIComponent(o.cityRef));
+      const found = list.find(w => w.ref === o.warehouseRef);
+      const el = document.getElementById('modalWarehouse');
+      if (found && el && stillOpen()) el.textContent = found.label;
+    } catch(e) {}
+  }
+  for (const i of o.items || []) {
+    if (i.oem || i.article) continue;
+    try {
+      const p = await api('/api/products/' + i.id);
+      const el = document.querySelector(`#modalOrderBody [data-oem-for="${Number(i.id)||0}"]`);
+      if (p && el && stillOpen()) el.innerHTML = orderItemNumber(p);
+    } catch(e) {}
+  }
+}
+
 function openOrderModal(id) {
   const o = allOrders.find(x=>x.id===id);
   if(!o) return;
   const date = new Date(o.createdAt).toLocaleString('uk-UA',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  const deliveryLabels = {nova_poshta:'Нова Пошта',pickup:'Самовивіз',quick_call:'Передзвонити'};
   const statusOpt = STATUS_OPTS.find(s=>s.val===o.status)||STATUS_OPTS[0];
 
   document.getElementById('modalOrderTitle').textContent = `Замовлення #${o.id}`;
@@ -1865,46 +1933,46 @@ function openOrderModal(id) {
       ${i.image?`<img src="${i.image}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--gray-200);flex-shrink:0">`
                :`<div style="width:56px;height:56px;border-radius:8px;background:var(--gray-100);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${CAT_EMOJI[i.category]||'🔧'}</div>`}
       <div style="flex:1;min-width:0">
-        <a href="${location.origin}/product/${i.id}" target="_blank" style="font-weight:600;font-size:14px;margin-bottom:3px;color:var(--blue);text-decoration:none;display:block" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${i.name} <i class="fas fa-external-link-alt" style="font-size:11px;opacity:.6"></i></a>
+        <a href="${location.origin}/product/${i.id}" target="_blank" style="font-weight:600;font-size:14px;margin-bottom:3px;color:var(--blue);text-decoration:none;display:block;overflow-wrap:anywhere" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${esc(i.name||'')} <i class="fas fa-external-link-alt" style="font-size:11px;opacity:.6"></i></a>
         <div style="font-size:12px;color:var(--gray-500);display:flex;gap:12px;flex-wrap:wrap">
           ${i.category?`<span><i class="fas fa-tag"></i> ${i.category}</span>`:''}
           ${i.brand?`<span><i class="fas fa-car"></i> ${i.brand}${i.model?' '+i.model:''}</span>`:''}
-          ${i.article?`<span><i class="fas fa-barcode"></i> ${i.article}</span>`:''}
+          <span data-oem-for="${Number(i.id)||0}">${orderItemNumber(i)}</span>
         </div>
       </div>
       <div style="text-align:right;flex-shrink:0">
-        <div style="font-weight:700;color:var(--orange)">${(i.price||0).toLocaleString('de-DE')} €</div>
+        <div style="font-weight:700;color:var(--orange)">${i.priceText?esc(i.priceText):(i.price||0).toLocaleString('de-DE')+' €'}</div>
         <div style="font-size:12px;color:var(--gray-500)">× ${i.qty||1} шт</div>
       </div>
     </div>`).join('');
 
   document.getElementById('modalOrderBody').innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:16px">
       <div style="background:var(--gray-50);border-radius:10px;padding:16px">
         <div style="font-size:11px;text-transform:uppercase;color:var(--gray-400);font-weight:600;margin-bottom:10px;letter-spacing:.5px">Покупець</div>
-        <div style="font-size:15px;font-weight:700;margin-bottom:6px">${o.customerName||'—'}</div>
-        <div style="margin-bottom:4px"><a href="tel:${o.customerPhone}" style="color:var(--blue);font-weight:600;font-size:14px"><i class="fas fa-phone"></i> ${o.customerPhone||'—'}</a></div>
-        ${o.city?`<div style="font-size:13px;color:var(--gray-600);margin-top:4px"><i class="fas fa-map-marker-alt"></i> ${o.city}</div>`:''}
+        <div style="font-size:15px;font-weight:700;margin-bottom:6px">${esc(o.customerName||'—')}</div>
+        <div style="margin-bottom:4px"><a href="tel:${esc(o.customerPhone||'')}" style="color:var(--blue);font-weight:600;font-size:14px"><i class="fas fa-phone"></i> ${esc(o.customerPhone||'—')}</a></div>
       </div>
       <div style="background:var(--gray-50);border-radius:10px;padding:16px">
-        <div style="font-size:11px;text-transform:uppercase;color:var(--gray-400);font-weight:600;margin-bottom:10px;letter-spacing:.5px">Доставка та статус</div>
-        <div style="font-size:13px;margin-bottom:8px"><i class="fas fa-truck"></i> ${deliveryLabels[o.delivery]||o.delivery||'—'}</div>
+        <div style="font-size:11px;text-transform:uppercase;color:var(--gray-400);font-weight:600;margin-bottom:10px;letter-spacing:.5px">Статус</div>
         <div style="margin-bottom:10px"><span class="badge ${statusOpt.cls}" id="modalStatusBadge">${statusOpt.label}</span></div>
         <select class="status-sel" onchange="updateOrderStatus(${o.id},this.value)" style="font-size:13px">
           ${STATUS_OPTS.map(s=>`<option value="${s.val}" ${o.status===s.val?'selected':''}>${s.label}</option>`).join('')}
         </select>
       </div>
     </div>
-    ${o.comment?`<div style="background:#fffbf0;border:1px solid #ffe58f;border-radius:10px;padding:14px;margin-bottom:20px;font-size:13px"><i class="fas fa-comment" style="color:var(--amber)"></i> <strong>Коментар:</strong> ${o.comment}</div>`:''}
+    ${orderDeliveryHtml(o)}
+    ${o.comment?`<div style="background:#fffbf0;border:1px solid #ffe58f;border-radius:10px;padding:14px;margin-bottom:20px;font-size:13px"><i class="fas fa-comment" style="color:var(--amber)"></i> <strong>Коментар:</strong> <span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(o.comment)}</span></div>`:''}
     <div style="font-size:11px;text-transform:uppercase;color:var(--gray-400);font-weight:600;margin-bottom:8px;letter-spacing:.5px">Товари (${(o.items||[]).length} позиції)</div>
     <div>${itemsHtml}</div>
     <div style="display:flex;justify-content:flex-end;align-items:center;margin-top:16px;padding-top:16px;border-top:2px solid var(--gray-100)">
-      <div style="font-size:20px;font-weight:800;color:var(--orange)">${(o.total||0).toLocaleString('de-DE')} €</div>
+      <div style="font-size:20px;font-weight:800;color:var(--orange)">${(o.total||0).toLocaleString('de-DE')} €${(o.items||[]).some(i=>i.priceText)?' <span style="font-size:13px;font-weight:600">+ договірна ціна</span>':''}</div>
     </div>`;
 
   document.getElementById('orderModal').style.display = 'block';
   document.getElementById('orderModal').dataset.orderId = o.id;
   document.body.style.overflow = 'hidden';
+  fillOrderDetails(o);
 }
 
 function deleteOrderFromModal() {

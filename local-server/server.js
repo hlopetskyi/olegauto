@@ -826,7 +826,8 @@ app.get('/api/np/warehouses', async (req, res) => {
     });
     res.json((data.data || []).map(w => ({
       ref: w.Ref,
-      label: w.ShortAddress || w.Description,
+      // Номер потрібен у замовленні: за самою адресою відділення не знайти
+      label: (w.Number ? `${w.CategoryOfWarehouse === 'Postomat' ? 'Поштомат' : 'Відділення'} №${w.Number}: ` : '') + (w.ShortAddress || w.Description),
       number: w.Number
     })));
   } catch(e) { res.status(502).json({ error: e.message }); }

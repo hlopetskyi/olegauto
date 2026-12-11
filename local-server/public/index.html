@@ -1831,7 +1831,7 @@ function addToCart(id) {
     const inCart = idx>=0 ? cart[idx].qty : 0;
     if(inCart>=p.stock){ showToast(`В наявності лише ${p.stock} шт`,'error'); return; }
     if(idx>=0) cart[idx].qty++;
-    else cart.push({id:p.id,name:p.name,price:p.price,priceText:p.priceText||'',image:p.image,category:p.category,brand:p.brand,model:p.model,article:p.article||'',qty:1,stock:p.stock});
+    else cart.push({id:p.id,name:p.name,price:p.price,priceText:p.priceText||'',image:p.image,category:p.category,brand:p.brand,model:p.model,article:p.article||'',oem:p.oem||'',qty:1,stock:p.stock});
     if(idx>=0) cart[idx].stock = p.stock;
     saveCart();
     window.track && track('add_to_cart', { pid: p.id, name: p.name, value: p.price });
@@ -2317,7 +2317,11 @@ function onDeliveryChange() {
 }
 
 function npSearchCity(q) {
+  // Місто змінюють — попередній вибір міста й відділення вже недійсний
   _npSelectedCityRef = '';
+  _npSelectedCityLabel = '';
+  document.getElementById('oWarehouseInput').value = '';
+  document.getElementById('oWarehouse').value = '';
   document.getElementById('npWarehouseWrap').style.display = 'none';
   clearTimeout(_npCityTimer);
   if(q.length < 2) { document.getElementById('npCityDropdown').style.display = 'none'; return; }
@@ -2370,7 +2374,7 @@ async function npLoadWarehouses(cityRef) {
 
 function npFilterWarehouses(q) {
   const dd = document.getElementById('npWarehouseDropdown');
-  const hidden = document.getElementById('oWarehouse');
+  document.getElementById('oWarehouse').value = '';
   const filtered = q.length < 1
     ? _npWarehouses.slice(0, 50)
     : _npWarehouses.filter(w => w.label.toLowerCase().includes(q.toLowerCase())).slice(0, 50);
